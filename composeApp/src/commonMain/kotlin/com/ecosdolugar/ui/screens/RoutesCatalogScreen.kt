@@ -33,6 +33,7 @@ import com.ecosdolugar.localization.categoryDisplayName
 import com.ecosdolugar.localization.routeCatalogStrings
 import com.ecosdolugar.model.Category
 import com.ecosdolugar.model.RouteItem
+import com.ecosdolugar.model.StopAudioMode
 import com.ecosdolugar.model.UserProfile
 import com.ecosdolugar.ui.components.CharacterAvatarImage
 import com.ecosdolugar.ui.components.RouteCoverImage
@@ -356,6 +357,8 @@ fun RouteCard(
     onClick: () -> Unit,
     onToggleSaved: () -> Unit
 ) {
+    val hasAudio = route.stops.any { it.audioMode != StopAudioMode.WRITTEN }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -446,13 +449,16 @@ fun RouteCard(
                         shape = RoundedCornerShape(8.dp),
                         color = PineDeep.copy(alpha = 0.85f)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                            Text(route.audioTag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Icon(
+                                imageVector = if (hasAudio) Icons.Default.Headphones else Icons.Default.Description,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
 

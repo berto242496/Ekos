@@ -100,7 +100,7 @@ class SupabaseRoutesRepository(
                 contentType = "application/json"
             )
             val rows = JSONArray(response)
-            (0 until rows.length()).map { index ->
+            val profiles = (0 until rows.length()).map { index ->
                 val row = rows.getJSONObject(index)
                 GuideProfileInfo(
                     userId = row.getString("user_id"),
@@ -108,6 +108,12 @@ class SupabaseRoutesRepository(
                     bio = row.nullableString("bio"),
                     avatarUrl = row.nullableString("avatar_url").ifBlank { null }
                 )
+            }
+            val signedAvatars = runCatching {
+                signMediaUrls(profiles.mapNotNull { it.avatarUrl }, accessToken)
+            }.getOrDefault(emptyMap())
+            profiles.map { profile ->
+                profile.copy(avatarUrl = profile.avatarUrl?.let { signedAvatars[it] ?: it })
             }
         }
 
@@ -509,7 +515,9 @@ class SupabaseRoutesRepository(
             contentType = "application/json",
             prefer = "resolution=merge-duplicates,return=minimal"
         )
-        storedAvatarUrl
+        storedAvatarUrl?.let { url ->
+            runCatching { signMediaUrls(listOf(url), accessToken)[url] }.getOrNull() ?: url
+        }
     }
 
     override suspend fun loadSavedRouteIds(userId: String, accessToken: String): Set<String> =
@@ -699,6 +707,34 @@ class SupabaseRoutesRepository(
         return routes.map { route ->
             route.mapMediaUrls { url -> url.routeMediaObjectPath()?.let { signedByPath[it] } ?: url }
         }
+    }
+
+    /** Maps each route-media URL in [urls] to a short-lived signed URL. Unknown URLs are left out. */
+    private fun signMediaUrls(urls: List<String>, accessToken: String?): Map<String, String> {
+        val pathByUrl = urls.distinct().mapNotNull { url -> url.routeMediaObjectPath()?.let { url to it } }.toMap()
+        if (pathByUrl.isEmpty()) return emptyMap()
+        val body = JSONObject()
+            .put("expiresIn", SIGNED_MEDIA_TTL_SECONDS)
+            .put("paths", JSONArray(pathByUrl.values.distinct()))
+            .toString()
+        val rows = JSONArray(
+            request(
+                method = "POST",
+                path = "/storage/v1/object/sign/route-media",
+                body = body,
+                accessToken = accessToken,
+                contentType = "application/json"
+            )
+        )
+        val signedByPath = HashMap<String, String>()
+        for (index in 0 until rows.length()) {
+            val row = rows.getJSONObject(index)
+            val signedPath = row.optString("signedURL", "")
+            if (signedPath.isNotBlank()) {
+                signedByPath[row.optString("path")] = "${projectUrl.trimEnd('/')}/storage/v1$signedPath"
+            }
+        }
+        return pathByUrl.mapNotNull { (url, path) -> signedByPath[path]?.let { url to it } }.toMap()
     }
 
     private fun persistRouteMedia(route: RouteItem, accessToken: String): RouteItem {

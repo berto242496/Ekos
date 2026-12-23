@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +64,10 @@ import com.ecosdolugar.ui.theme.TerracottaGold
 /** Temporalmente ocultas (voces y modo TTS): pon a true para volver a mostrarlas. */
 private const val SHOW_TTS_NARRATION = false
 
+/**
+ * Formulario de una parada. Los datos comunes (coordenadas, tipo de prueba, imagen) se
+ * comparten entre idiomas; los textos se editan en el idioma activo.
+ */
 @Composable
 internal fun StopEditorForm(
     form: StopFormState,
@@ -399,7 +406,11 @@ internal fun StopEditorForm(
 }
 
 @Composable
-internal fun <T> StyledDropdown(selected: T, options: List<Pair<T, String>>, onSelected: (T) -> Unit) {
+internal fun <T> StyledDropdown(
+    selected: T,
+    options: List<Pair<T, String>>,
+    onSelected: (T) -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Box {

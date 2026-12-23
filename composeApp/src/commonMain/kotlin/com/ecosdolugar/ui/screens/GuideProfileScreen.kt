@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -310,7 +310,7 @@ fun GuideProfileScreen(
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = route.title,
+                                text = route.title.resolve(language, route.sourceLanguage),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = OnSurfaceDark,

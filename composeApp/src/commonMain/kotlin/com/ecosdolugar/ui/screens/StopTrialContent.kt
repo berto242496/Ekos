@@ -90,7 +90,8 @@ internal fun StopTrialContent(
     onSolved: (attempts: Int, hintsUsed: Int) -> Unit,
     onFinish: () -> Unit,
     isRouteCompleted: Boolean = false,
-    language: AppLanguage = AppLanguage.SPANISH
+    language: AppLanguage = AppLanguage.SPANISH,
+    sourceLanguage: AppLanguage = AppLanguage.SPANISH
 ) {
     val strings = stopTrialStrings(language)
     if (isSolved) {
@@ -104,19 +105,22 @@ internal fun StopTrialContent(
     var feedback by remember(stop.id) { mutableStateOf<String?>(null) }
     var showHint by remember(stop.id) { mutableStateOf(false) }
     var showHintDialog by remember(stop.id) { mutableStateOf(false) }
-    val hintText = trial?.generalHint?.takeIf { it.isNotBlank() } ?: stop.enigma.hint
+    val hintText = trial?.generalHint?.resolve(language, sourceLanguage)?.takeIf { it.isNotBlank() }
+        ?: stop.enigma.hint.resolve(language, sourceLanguage)
     // En el puzle la pista es la imagen completa, no un texto.
     val puzzleImageUrl = trial?.imageUrl?.takeIf { it.isNotBlank() } ?: stop.imageUrl
     val hasHint = if (type == TrialType.PUZLE_IMAGEN) puzzleImageUrl.isNotBlank() else hintText.isNotBlank()
     // Los textos fijos se traducen al idioma del visitante; el nombre de la parada y las frases del guía no.
-    val title = stop.title.takeIf { it.isNotBlank() }
-        ?: trial?.title?.takeIf { it.isNotBlank() }
+    val title = stop.title.resolve(language, sourceLanguage).takeIf { it.isNotBlank() }
+        ?: trial?.title?.resolve(language, sourceLanguage)?.takeIf { it.isNotBlank() }
         ?: strings.untitledTrial
     val question = when (type) {
         TrialType.PUZLE_IMAGEN -> strings.puzzleQuestion
-        TrialType.ORDENAR_PALABRA -> trial?.question?.takeIf { it.isNotBlank() } ?: strings.wordQuestion
+        TrialType.ORDENAR_PALABRA -> trial?.question?.resolve(language, sourceLanguage)?.takeIf { it.isNotBlank() }
+            ?: strings.wordQuestion
         TrialType.COMPLETAR_FRASE -> strings.phraseQuestion
-        else -> trial?.question?.takeIf { it.isNotBlank() } ?: stop.enigma.question
+        else -> trial?.question?.resolve(language, sourceLanguage)?.takeIf { it.isNotBlank() }
+            ?: stop.enigma.question.resolve(language, sourceLanguage)
     }
 
     val onAnswer: (Boolean) -> Unit = { correct ->
@@ -206,19 +210,21 @@ internal fun StopTrialContent(
                         }
                     }
                     TrialType.ORDENAR_PALABRA -> {
-                        val answer = trial?.cipherWord?.takeIf { it.isNotBlank() } ?: stop.enigma.answer
-                        val letters = remember(stop.id) {
-                            trial?.scrambledLetters?.takeIf { it.isNotEmpty() } ?: scrambleLetters(answer)
-                        }
+                        val answer = (trial?.cipherWord?.takeIf { it.isNotBlank } ?: stop.enigma.answer)
+                            .resolve(language, sourceLanguage)
+                        // Las letras se reordenan en el idioma activo: cada idioma tiene su propia palabra.
+                        val letters = remember(stop.id, answer) { scrambleLetters(answer) }
                         WordTrial(stopId = stop.id, letters = letters, answer = answer, strings = strings, onAnswer = onAnswer)
                     }
                     TrialType.COMPLETAR_FRASE -> {
-                        val sentence = trial?.sentence?.takeIf { it.isNotBlank() } ?: stop.enigma.question
-                        val missing = trial?.missingWord?.takeIf { it.isNotBlank() } ?: stop.enigma.answer
+                        val sentence = (trial?.sentence?.takeIf { it.isNotBlank } ?: stop.enigma.question)
+                            .resolve(language, sourceLanguage)
+                        val missing = (trial?.missingWord?.takeIf { it.isNotBlank } ?: stop.enigma.answer)
+                            .resolve(language, sourceLanguage)
                         SentenceTrial(stopId = stop.id, sentence = sentence, missingWord = missing, strings = strings, onAnswer = onAnswer)
                     }
                     else -> {
-                        val options = trial?.options.orEmpty()
+                        val options = trial?.options.orEmpty().map { it.resolve(language, sourceLanguage) }
                         if (options.isNotEmpty()) {
                             OptionsTrial(
                                 stopId = stop.id,
@@ -229,7 +235,7 @@ internal fun StopTrialContent(
                         } else {
                             TextAnswerTrial(
                                 stopId = stop.id,
-                                expected = stop.enigma.answer,
+                                expected = stop.enigma.answer.resolve(language, sourceLanguage),
                                 label = strings.yourAnswer,
                                 strings = strings,
                                 onAnswer = onAnswer

@@ -1,5 +1,7 @@
 package com.ecosdolugar.model
 
+import com.ecosdolugar.localization.AppLanguage
+
 enum class Category(val displayName: String) {
     ALL("Todas"),
     HISTORIA("Historia"),
@@ -30,70 +32,84 @@ enum class StopAudioMode { WRITTEN, TTS, RECORDED }
 
 enum class NarrationVoice { FEMALE, MALE }
 
+/**
+ * Campos de texto que se muestran al jugador se guardan como [LocalizedText].
+ * Las respuestas escritas (enigma.answer, cipherWord, missingWord) también son multiidioma: cada
+ * idioma tiene su propia palabra o frase. Las letras desordenadas se calculan al jugar.
+ * correctRuneOrder no depende del idioma (son glifos).
+ */
 data class RuneGlyph(
     val id: String,
     val glyph: String,
-    val name: String,
-    val desc: String
+    val name: LocalizedText = LocalizedText.EMPTY,
+    val desc: LocalizedText = LocalizedText.EMPTY
 )
 
 data class StopTrial(
     val type: TrialType = TrialType.ACERTIJO,
-    val title: String,
-    val loreContext: String,
-    val question: String,
-    val options: List<String> = emptyList(),
+    val title: LocalizedText = LocalizedText.EMPTY,
+    val loreContext: LocalizedText = LocalizedText.EMPTY,
+    val question: LocalizedText = LocalizedText.EMPTY,
+    /** Opciones mostradas al jugador; se elige por índice, así que cada idioma tiene su propia lista. */
+    val options: List<LocalizedText> = emptyList(),
     val correctOptionIndex: Int = 0,
     val runes: List<RuneGlyph> = emptyList(),
     val correctRuneOrder: List<String> = emptyList(),
-    val cipherWord: String = "",
-    val scrambledLetters: List<String> = emptyList(),
-    val cipherClue: String = "",
+    val cipherWord: LocalizedText = LocalizedText.EMPTY,
+    val cipherClue: LocalizedText = LocalizedText.EMPTY,
     // For 'puzle_imagen': imagen completa que se trocea y se desordena
     val imageUrl: String = "",
     val puzzleGridSize: Int = 3,
-    // For 'completar_frase': frase completa y palabra oculta en ella
-    val sentence: String = "",
-    val missingWord: String = "",
-    val generalHint: String,
-    val characterClues: Map<String, String> = emptyMap(),
-    val solutionExplanation: String,
-    val magicalReward: String
+    // For 'completar_frase': frase completa y palabra oculta en ella (por idioma)
+    val sentence: LocalizedText = LocalizedText.EMPTY,
+    val missingWord: LocalizedText = LocalizedText.EMPTY,
+    val generalHint: LocalizedText = LocalizedText.EMPTY,
+    val characterClues: Map<String, LocalizedText> = emptyMap(),
+    val solutionExplanation: LocalizedText = LocalizedText.EMPTY,
+    val magicalReward: LocalizedText = LocalizedText.EMPTY
 )
 
 data class FieldEnigma(
-    val question: String,
-    val hint: String,
-    val answer: String
+    val question: LocalizedText = LocalizedText.EMPTY,
+    val hint: LocalizedText = LocalizedText.EMPTY,
+    val answer: LocalizedText = LocalizedText.EMPTY
+)
+
+/** Narración de una parada en un idioma concreto: cada idioma puede tener la suya. */
+data class StopNarration(
+    val mode: StopAudioMode = StopAudioMode.WRITTEN,
+    val voice: NarrationVoice = NarrationVoice.FEMALE,
+    val recordedAudioUrl: String? = null
 )
 
 data class RouteStop(
     val id: String,
     val order: Int,
-    val title: String,
-    val subtitle: String,
-    val locationName: String,
-    val story: String,
-    val historicalNote: String,
+    val title: LocalizedText,
+    val subtitle: LocalizedText,
+    val locationName: LocalizedText,
+    val story: LocalizedText,
+    val historicalNote: LocalizedText,
     val enigma: FieldEnigma,
     val trial: StopTrial? = null,
     val challengeId: String? = null,
     val audioDuration: String,
-    val audioNarration: String? = null,
+    val audioNarration: LocalizedText = LocalizedText.EMPTY,
     val imageUrl: String = "",
-    val audioMode: StopAudioMode = StopAudioMode.WRITTEN,
-    val narrationVoice: NarrationVoice = NarrationVoice.FEMALE,
-    val recordedAudioUrl: String? = null,
+    /** Narración por idioma. Un idioma sin entrada se reproduce como texto. */
+    val narrations: Map<AppLanguage, StopNarration> = emptyMap(),
     val latitude: Double,
     val longitude: Double,
     val mapPositionX: Float, // 0f to 100f
     val mapPositionY: Float  // 0f to 100f
-)
+) {
+    fun narrationFor(language: AppLanguage): StopNarration = narrations[language] ?: StopNarration()
+}
 
 data class OverviewFeature(
     val iconName: String,
-    val title: String,
-    val description: String,
+    val title: LocalizedText,
+    val description: LocalizedText,
     val accentTag: String
 )
 
@@ -130,9 +146,11 @@ data class GuideProfileInfo(
 
 data class RouteItem(
     val id: String,
-    val title: String,
-    val subtitle: String,
-    val description: String,
+    val title: LocalizedText,
+    val subtitle: LocalizedText,
+    val description: LocalizedText,
+    /** Idioma en el que el guía escribió la ruta; es el respaldo cuando falta una traducción. */
+    val sourceLanguage: AppLanguage = AppLanguage.SPANISH,
     val location: String,
     val region: String,
     val imageUrl: String,

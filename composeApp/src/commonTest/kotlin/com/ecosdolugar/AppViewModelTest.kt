@@ -4,10 +4,12 @@ import com.ecosdolugar.auth.GoogleAuthResult
 import com.ecosdolugar.auth.GoogleAuthService
 import com.ecosdolugar.data.RemoteAccountProfile
 import com.ecosdolugar.data.RouteDataSource
+import com.ecosdolugar.localization.AppLanguage
 import com.ecosdolugar.model.Category
 import com.ecosdolugar.model.Difficulty
 import com.ecosdolugar.model.GuideAuthor
 import com.ecosdolugar.model.GuideProfileInfo
+import com.ecosdolugar.model.LocalizedText
 import com.ecosdolugar.model.ReportReason
 import com.ecosdolugar.model.ReportTarget
 import com.ecosdolugar.model.RouteItem
@@ -422,12 +424,12 @@ private class FakePaymentService : RoutePaymentService {
 private fun stopWithChallenge(id: String, challengeId: String) = RouteStop(
     id = id,
     order = 1,
-    title = "",
-    subtitle = "",
-    locationName = "",
-    story = "",
-    historicalNote = "",
-    enigma = FieldEnigma(question = "", hint = "", answer = ""),
+    title = LocalizedText.EMPTY,
+    subtitle = LocalizedText.EMPTY,
+    locationName = LocalizedText.EMPTY,
+    story = LocalizedText.EMPTY,
+    historicalNote = LocalizedText.EMPTY,
+            enigma = FieldEnigma(question = LocalizedText.EMPTY, hint = LocalizedText.EMPTY, answer = LocalizedText.EMPTY),
     audioDuration = "",
     latitude = 0.0,
     longitude = 0.0,
@@ -438,9 +440,9 @@ private fun stopWithChallenge(id: String, challengeId: String) = RouteStop(
 
 private fun fixtureRoute(id: String) = RouteItem(
     id = id,
-    title = "Ruta $id",
-    subtitle = "",
-    description = "",
+    title = LocalizedText.of(AppLanguage.SPANISH, "Ruta $id"),
+    subtitle = LocalizedText.EMPTY,
+    description = LocalizedText.EMPTY,
     location = "",
     region = "",
     imageUrl = "",

@@ -5,6 +5,8 @@ data class RouteEditorStrings(
     val continueDraft: String,
     val back: String,
     val stepOf: (Int) -> String,
+    val editingLanguageLabel: String,
+    val finishStopBeforeLanguage: String,
     val generalDetailsBadge: String,
     val routeDetailsTitle: String,
     val routeDetailsDescription: String,
@@ -82,6 +84,8 @@ data class RouteEditorStrings(
 fun routeEditorStrings(language: AppLanguage): RouteEditorStrings =
     when (language) {
         AppLanguage.SPANISH -> RouteEditorStrings(
+            editingLanguageLabel = "Idioma de edición",
+            finishStopBeforeLanguage = "Guarda o cancela la parada antes de cambiar de idioma.",
             createRoute = "Crear ruta",
             continueDraft = "Continuar borrador",
             back = "Volver",
@@ -160,6 +164,8 @@ fun routeEditorStrings(language: AppLanguage): RouteEditorStrings =
             durationBelowProposed = { "No puede ser menor que el tiempo calculado ($it)." },
         )
         AppLanguage.GALICIAN -> RouteEditorStrings(
+            editingLanguageLabel = "Idioma de edición",
+            finishStopBeforeLanguage = "Garda ou cancela a parada antes de cambiar de idioma.",
             createRoute = "Crear ruta",
             continueDraft = "Continuar borrador",
             back = "Volver",
@@ -238,6 +244,8 @@ fun routeEditorStrings(language: AppLanguage): RouteEditorStrings =
             durationBelowProposed = { "Non pode ser menor que o tempo calculado ($it)." },
         )
         AppLanguage.ENGLISH -> RouteEditorStrings(
+            editingLanguageLabel = "Editing language",
+            finishStopBeforeLanguage = "Save or cancel the stop before changing language.",
             createRoute = "Create route",
             continueDraft = "Continue draft",
             back = "Back",

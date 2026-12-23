@@ -1,6 +1,8 @@
 package com.ecosdolugar.model
 
+import com.ecosdolugar.localization.AppLanguage
 import kotlin.test.Test
+
 import kotlin.test.assertEquals
 
 class ScoringTest {
@@ -71,9 +73,9 @@ class ScoringTest {
     fun routeScoreOnlySumsItsOwnStops() {
         val route = RouteItem(
             id = "ruta-a",
-            title = "Ruta A",
-            subtitle = "",
-            description = "",
+            title = LocalizedText.of(AppLanguage.SPANISH, "Ruta A"),
+            subtitle = LocalizedText.EMPTY,
+            description = LocalizedText.EMPTY,
             location = "",
             region = "",
             imageUrl = "",
@@ -102,12 +104,12 @@ class ScoringTest {
 private fun stopWithId(id: String) = RouteStop(
     id = id,
     order = 1,
-    title = "",
-    subtitle = "",
-    locationName = "",
-    story = "",
-    historicalNote = "",
-    enigma = FieldEnigma(question = "", hint = "", answer = ""),
+    title = LocalizedText.EMPTY,
+    subtitle = LocalizedText.EMPTY,
+    locationName = LocalizedText.EMPTY,
+    story = LocalizedText.EMPTY,
+    historicalNote = LocalizedText.EMPTY,
+            enigma = FieldEnigma(question = LocalizedText.EMPTY, hint = LocalizedText.EMPTY, answer = LocalizedText.EMPTY),
     audioDuration = "",
     latitude = 0.0,
     longitude = 0.0,

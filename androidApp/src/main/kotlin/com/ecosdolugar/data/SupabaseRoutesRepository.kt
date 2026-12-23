@@ -1,5 +1,6 @@
 package com.ecosdolugar.data
 
+import com.ecosdolugar.localization.AppLanguage
 import com.ecosdolugar.model.Category
 import com.ecosdolugar.model.Difficulty
 import com.ecosdolugar.model.FieldEnigma
@@ -7,6 +8,7 @@ import com.ecosdolugar.model.GeoPoint
 import com.ecosdolugar.model.GuideAuthor
 import com.ecosdolugar.model.GuideProfileInfo
 import com.ecosdolugar.model.GuideSalesSummary
+import com.ecosdolugar.model.LocalizedText
 import com.ecosdolugar.model.RouteSales
 import com.ecosdolugar.model.ReportReason
 import com.ecosdolugar.model.ReportTarget
@@ -17,6 +19,7 @@ import com.ecosdolugar.model.RouteReview
 import com.ecosdolugar.model.RouteStop
 import com.ecosdolugar.model.RuneGlyph
 import com.ecosdolugar.model.StopAudioMode
+import com.ecosdolugar.model.StopNarration
 import com.ecosdolugar.model.StopTrial
 import com.ecosdolugar.model.TrialType
 import com.ecosdolugar.util.decodePolyline
@@ -50,7 +53,7 @@ class SupabaseRoutesRepository(
 ) : RouteDataSource {
     override suspend fun loadRoutes(accessToken: String?): List<RouteItem> = withContext(Dispatchers.IO) {
         requireConfigured()
-        val selection = "id,title,status,location,metadata," +
+        val selection = "id,title,status,location,source_language,metadata," +
             "route_stops(id,position,latitude,longitude,map_x,map_y,content," +
             "route_challenges(id,type,payload))"
         val response = request(
@@ -750,7 +753,9 @@ class SupabaseRoutesRepository(
             stops = route.stops.map { stop ->
                 stop.copy(
                     imageUrl = persist(stop.imageUrl),
-                    recordedAudioUrl = stop.recordedAudioUrl?.let { persist(it) },
+                    narrations = stop.narrations.mapValues { (_, narration) ->
+                        narration.copy(recordedAudioUrl = narration.recordedAudioUrl?.let { persist(it) })
+                    },
                     trial = stop.trial?.let { trial -> trial.copy(imageUrl = persist(trial.imageUrl)) }
                 )
             }
@@ -914,7 +919,7 @@ private fun mediaUrlsOf(route: RouteItem): List<String> = buildList {
     add(route.imageUrl)
     route.stops.forEach { stop ->
         add(stop.imageUrl)
-        stop.recordedAudioUrl?.let(::add)
+        stop.narrations.values.forEach { narration -> narration.recordedAudioUrl?.let(::add) }
         stop.trial?.let { add(it.imageUrl) }
     }
 }
@@ -924,7 +929,9 @@ private fun RouteItem.mapMediaUrls(transform: (String) -> String): RouteItem = c
     stops = stops.map { stop ->
         stop.copy(
             imageUrl = transform(stop.imageUrl),
-            recordedAudioUrl = stop.recordedAudioUrl?.let(transform),
+            narrations = stop.narrations.mapValues { (_, narration) ->
+                narration.copy(recordedAudioUrl = narration.recordedAudioUrl?.let(transform))
+            },
             trial = stop.trial?.let { trial -> trial.copy(imageUrl = transform(trial.imageUrl)) }
         )
     }
@@ -966,8 +973,45 @@ private val UUID_PATTERN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 private fun JSONObject.nullableString(name: String): String =
     if (isNull(name)) "" else optString(name, "")
 
+/** Idioma de origen de la ruta; si falta o no es válido, se asume español (contenido anterior). */
+private fun String?.toSourceLanguage(): AppLanguage =
+    AppLanguage.values().firstOrNull { it.code == this } ?: AppLanguage.SPANISH
+
+/**
+ * Lee un texto multiidioma. Acepta el formato nuevo `{"es": "...", "gl": "...", "en": "..."}`
+ * y el antiguo `"texto"`, que se interpreta como español.
+ */
+private fun Any?.asLocalizedText(): LocalizedText = when (this) {
+    is JSONObject -> toLocalizedMap()
+    is String -> LocalizedText.of(AppLanguage.SPANISH, this)
+    else -> LocalizedText.EMPTY
+}
+
+private fun JSONObject.toLocalizedMap(): LocalizedText = LocalizedText.of(
+    AppLanguage.values().mapNotNull { language ->
+        optString(language.code, "").takeIf { it.isNotBlank() }?.let { language to it }
+    }.toMap()
+)
+
+private fun JSONObject.localized(key: String): LocalizedText = opt(key).asLocalizedText()
+
+/** Si el texto multiidioma está vacío, usa la columna plana de la tabla como respaldo. */
+private fun LocalizedText.orLegacy(legacyText: String, language: AppLanguage): LocalizedText =
+    if (isBlank && legacyText.isNotBlank()) LocalizedText.of(language, legacyText) else this
+
+private fun JSONArray?.toLocalizedList(): List<LocalizedText> {
+    if (this == null) return emptyList()
+    return (0 until length()).map { opt(it).asLocalizedText() }
+}
+
+private fun LocalizedText.toJson(): JSONObject = JSONObject().also { json ->
+    nonBlankValues().forEach { (language, text) -> json.put(language.code, text) }
+}
+
 private fun JSONObject.toRoute(): RouteItem {
     val metadata = getJSONObject("metadata")
+    val sourceLanguage = (optString("source_language").takeIf { it.isNotBlank() }
+        ?: metadata.optString("sourceLanguage")).toSourceLanguage()
     val guideJson = metadata.optJSONObject("guide") ?: JSONObject()
     val features = metadata.optJSONArray("overviewFeatures") ?: JSONArray()
     val stopRows = optJSONArray("route_stops") ?: JSONArray()
@@ -989,14 +1033,16 @@ private fun JSONObject.toRoute(): RouteItem {
                 longitude = row.getDouble("longitude"),
                 mapX = row.getDouble("map_x").toFloat(),
                 mapY = row.getDouble("map_y").toFloat(),
-                challenge = challenge
+                challenge = challenge,
+                sourceLanguage = sourceLanguage
             )
         }
     return RouteItem(
         id = getString("id"),
-        title = getString("title"),
-        subtitle = metadata.optString("subtitle"),
-        description = metadata.optString("description"),
+        title = metadata.localized("title").orLegacy(getString("title"), sourceLanguage),
+        subtitle = metadata.localized("subtitle"),
+        description = metadata.localized("description"),
+        sourceLanguage = sourceLanguage,
         location = optString("location"),
         region = metadata.optString("region"),
         imageUrl = metadata.optString("image", metadata.optString("imageUrl")),
@@ -1025,37 +1071,59 @@ private fun JSONObject.toStop(
     longitude: Double,
     mapX: Float,
     mapY: Float,
-    challenge: JSONObject?
+    challenge: JSONObject?,
+    sourceLanguage: AppLanguage
 ): RouteStop {
     val enigmaJson = optJSONObject("enigma") ?: JSONObject()
     val payload = challenge?.optJSONObject("payload")
     return RouteStop(
         id = id,
         order = order,
-        title = optString("title"),
-        subtitle = optString("subtitle"),
-        locationName = optString("locationName"),
-        story = optString("story"),
-        historicalNote = optString("historicalNote"),
+        title = localized("title"),
+        subtitle = localized("subtitle"),
+        locationName = localized("locationName"),
+        story = localized("story"),
+        historicalNote = localized("historicalNote"),
         enigma = FieldEnigma(
-            question = enigmaJson.optString("question"),
-            hint = enigmaJson.optString("hint"),
-            answer = enigmaJson.optString("answer")
+            question = enigmaJson.localized("question"),
+            hint = enigmaJson.localized("hint"),
+            answer = enigmaJson.localized("answer")
         ),
         trial = payload?.toTrial(),
         challengeId = challenge?.optString("id")?.takeIf { !it.isNullOrBlank() },
         audioDuration = optString("audioDuration"),
-        audioNarration = optString("audioNarration").takeIf { it.isNotBlank() },
+        audioNarration = localized("audioNarration"),
         latitude = latitude,
         longitude = longitude,
         mapPositionX = mapX,
         mapPositionY = mapY,
         imageUrl = optString("imageUrl"),
-        audioMode = optString("audioMode").toAudioMode(),
-        narrationVoice = optString("narrationVoice").toNarrationVoice(),
-        recordedAudioUrl = optString("recordedAudioUrl").takeIf { it.isNotBlank() }
+        narrations = toNarrations(sourceLanguage)
     )
 }
+
+/**
+ * Narraciones por idioma (`narrations`: { "es": {...}, "gl": {...} }). Las paradas guardadas
+ * con el formato anterior (campos sueltos) se asignan al idioma original de la ruta.
+ */
+private fun JSONObject.toNarrations(sourceLanguage: AppLanguage): Map<AppLanguage, StopNarration> {
+    val byLanguage = optJSONObject("narrations")
+    if (byLanguage != null) {
+        return AppLanguage.values().mapNotNull { language ->
+            byLanguage.optJSONObject(language.code)?.let { language to it.toStopNarration() }
+        }.toMap()
+    }
+    if (has("audioMode") || has("recordedAudioUrl")) {
+        return mapOf(sourceLanguage to toStopNarration())
+    }
+    return emptyMap()
+}
+
+private fun JSONObject.toStopNarration(): StopNarration = StopNarration(
+    mode = optString("audioMode").toAudioMode(),
+    voice = optString("narrationVoice").toNarrationVoice(),
+    recordedAudioUrl = optString("recordedAudioUrl").takeIf { it.isNotBlank() }
+)
 
 private fun String.toAudioMode(): StopAudioMode = when (lowercase()) {
     "tts" -> StopAudioMode.TTS
@@ -1075,37 +1143,36 @@ private fun JSONObject.toTrial(): StopTrial {
         val keys = cluesJson.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            put(key, cluesJson.optString(key))
+            put(key, cluesJson.opt(key).asLocalizedText())
         }
     }
     return StopTrial(
         type = optString("type").toTrialType(),
-        title = optString("title"),
-        loreContext = optString("loreContext"),
-        question = optString("question"),
-        options = optJSONArray("options").toStringList(),
+        title = localized("title"),
+        loreContext = localized("loreContext"),
+        question = localized("question"),
+        options = optJSONArray("options").toLocalizedList(),
         correctOptionIndex = optInt("correctOptionIndex"),
         runes = (0 until runesJson.length()).map { index ->
             val rune = runesJson.getJSONObject(index)
             RuneGlyph(
                 id = rune.optString("id"),
                 glyph = rune.optString("glyph"),
-                name = rune.optString("name"),
-                desc = rune.optString("desc")
+                name = rune.localized("name"),
+                desc = rune.localized("desc")
             )
         },
         correctRuneOrder = optJSONArray("correctRuneOrder").toStringList(),
-        cipherWord = optString("cipherWord"),
-        scrambledLetters = optJSONArray("scrambledLetters").toStringList(),
-        cipherClue = optString("cipherClue"),
+        cipherWord = localized("cipherWord"),
+        cipherClue = localized("cipherClue"),
         imageUrl = optString("imageUrl"),
         puzzleGridSize = optInt("puzzleGridSize", 3),
-        sentence = optString("sentence"),
-        missingWord = optString("missingWord"),
-        generalHint = optString("generalHint"),
+        sentence = localized("sentence"),
+        missingWord = localized("missingWord"),
+        generalHint = localized("generalHint"),
         characterClues = clues,
-        solutionExplanation = optString("solutionExplanation"),
-        magicalReward = optString("magicalReward")
+        solutionExplanation = localized("solutionExplanation"),
+        magicalReward = localized("magicalReward")
     )
 }
 
@@ -1142,8 +1209,8 @@ private fun JSONArray?.toFeatures(): List<OverviewFeature> {
         val item = getJSONObject(index)
         OverviewFeature(
             iconName = item.optString("icon", item.optString("iconName")),
-            title = item.optString("title"),
-            description = item.optString("description"),
+            title = item.localized("title"),
+            description = item.localized("description"),
             accentTag = item.optString("accentColor", item.optString("accentTag"))
         )
     }
@@ -1172,9 +1239,11 @@ private fun String.toTrialType(): TrialType = when (lowercase()) {
 
 private fun RouteItem.toRouteJson(status: String): JSONObject = JSONObject()
     .put("id", id)
-    .put("title", title)
-    .put("subtitle", subtitle)
-    .put("description", description)
+    // Textos multiidioma: el RPC save_route deriva la columna plana `title` a partir de este objeto.
+    .put("title", title.toJson())
+    .put("subtitle", subtitle.toJson())
+    .put("description", description.toJson())
+    .put("sourceLanguage", sourceLanguage.code)
     .put("location", location)
     .put("region", region)
     .put("image", imageUrl)
@@ -1207,32 +1276,43 @@ private fun GuideAuthor.toJson() = JSONObject()
 
 private fun OverviewFeature.toJson() = JSONObject()
     .put("icon", iconName)
-    .put("title", title)
-    .put("description", description)
+    .put("title", title.toJson())
+    .put("description", description.toJson())
     .put("accentColor", accentTag)
 
 private fun RouteStop.toJson(): JSONObject {
     val json = JSONObject()
         .put("id", id)
         .put("order", order)
-        .put("title", title)
-        .put("subtitle", subtitle)
-        .put("locationName", locationName)
-        .put("story", story)
-        .put("historicalNote", historicalNote)
+        .put("title", title.toJson())
+        .put("subtitle", subtitle.toJson())
+        .put("locationName", locationName.toJson())
+        .put("story", story.toJson())
+        .put("historicalNote", historicalNote.toJson())
         .put(
             "enigma",
             JSONObject()
-                .put("question", enigma.question)
-                .put("hint", enigma.hint)
-                .put("answer", enigma.answer)
+                .put("question", enigma.question.toJson())
+                .put("hint", enigma.hint.toJson())
+                .put("answer", enigma.answer.toJson())
         )
         .put("audioDuration", audioDuration)
-        .put("audioNarration", audioNarration ?: JSONObject.NULL)
+        .put("audioNarration", if (audioNarration.isBlank) JSONObject.NULL else audioNarration.toJson())
         .put("imageUrl", imageUrl)
-        .put("audioMode", audioMode.name.lowercase())
-        .put("narrationVoice", narrationVoice.name.lowercase())
-        .put("recordedAudioUrl", recordedAudioUrl ?: JSONObject.NULL)
+        .put(
+            "narrations",
+            JSONObject().also { byLanguage ->
+                narrations.forEach { (language, narration) ->
+                    byLanguage.put(
+                        language.code,
+                        JSONObject()
+                            .put("audioMode", narration.mode.name.lowercase())
+                            .put("narrationVoice", narration.voice.name.lowercase())
+                            .put("recordedAudioUrl", narration.recordedAudioUrl ?: JSONObject.NULL)
+                    )
+                }
+            }
+        )
         .put(
             "coordinates",
             JSONObject()
@@ -1250,10 +1330,10 @@ private fun RouteStop.toJson(): JSONObject {
 
 private fun StopTrial.toJson() = JSONObject()
     .put("type", type.name.lowercase())
-    .put("title", title)
-    .put("loreContext", loreContext)
-    .put("question", question)
-    .put("options", JSONArray(options))
+    .put("title", title.toJson())
+    .put("loreContext", loreContext.toJson())
+    .put("question", question.toJson())
+    .put("options", JSONArray(options.map { it.toJson() }))
     .put("correctOptionIndex", correctOptionIndex)
     .put(
         "runes",
@@ -1261,19 +1341,21 @@ private fun StopTrial.toJson() = JSONObject()
             JSONObject()
                 .put("id", rune.id)
                 .put("glyph", rune.glyph)
-                .put("name", rune.name)
-                .put("desc", rune.desc)
+                .put("name", rune.name.toJson())
+                .put("desc", rune.desc.toJson())
         })
     )
     .put("correctRuneOrder", JSONArray(correctRuneOrder))
-    .put("cipherWord", cipherWord)
-    .put("scrambledLetters", JSONArray(scrambledLetters))
-    .put("cipherClue", cipherClue)
+    .put("cipherWord", cipherWord.toJson())
+    .put("cipherClue", cipherClue.toJson())
     .put("imageUrl", imageUrl)
     .put("puzzleGridSize", puzzleGridSize)
-    .put("sentence", sentence)
-    .put("missingWord", missingWord)
-    .put("generalHint", generalHint)
-    .put("characterClues", JSONObject(characterClues))
-    .put("solutionExplanation", solutionExplanation)
-    .put("magicalReward", magicalReward)
+    .put("sentence", sentence.toJson())
+    .put("missingWord", missingWord.toJson())
+    .put("generalHint", generalHint.toJson())
+    .put(
+        "characterClues",
+        JSONObject().also { clues -> characterClues.forEach { (id, clue) -> clues.put(id, clue.toJson()) } }
+    )
+    .put("solutionExplanation", solutionExplanation.toJson())
+    .put("magicalReward", magicalReward.toJson())

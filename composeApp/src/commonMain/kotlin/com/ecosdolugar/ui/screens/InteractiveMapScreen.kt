@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -296,7 +296,7 @@ fun InteractiveMapScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                         Text(
-                                            route.title,
+                                            route.title.resolve(language, route.sourceLanguage),
                                             color = textColor,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
@@ -322,7 +322,7 @@ fun InteractiveMapScreen(
                                     ) {
                                         Icon(
                                             Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = "${strings.viewDetailOf} ${route.title}",
+                                            contentDescription = "${strings.viewDetailOf} ${route.title.resolve(language, route.sourceLanguage)}",
                                             tint = textColor
                                         )
                                     }
@@ -339,8 +339,8 @@ fun InteractiveMapScreen(
                 onDismissRequest = { selectedStop = null },
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stop.title)
-                        Text(stop.locationName, color = TerracottaFixedDim, fontSize = 13.sp)
+                        Text(stop.title.resolve(language, selectedRoute?.sourceLanguage ?: language))
+                        Text(stop.locationName.resolve(language, selectedRoute?.sourceLanguage ?: language), color = TerracottaFixedDim, fontSize = 13.sp)
                     }
                 },
                 text = null,

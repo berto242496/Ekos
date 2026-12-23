@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -194,7 +194,9 @@ fun ActiveExpeditionScreen(
                     stop = stop,
                     isCompleted = isCompleted,
                     onStartTrial = { phase = ExpeditionPhase.TRIAL },
-                    strings = strings
+                    strings = strings,
+                    language = language,
+                    sourceLanguage = route.sourceLanguage
                 )
                 ExpeditionPhase.TRIAL -> StopTrialContent(
                     stop = stop,
@@ -203,7 +205,8 @@ fun ActiveExpeditionScreen(
                     onSolved = { attempts, hintsUsed -> onSolveEnigma(stop.id, attempts, hintsUsed) },
                     onFinish = { if (isRouteCompleted) phase = ExpeditionPhase.SUMMARY else onBack() },
                     isRouteCompleted = isRouteCompleted,
-                    language = language
+                    language = language,
+                    sourceLanguage = route.sourceLanguage
                 )
                 ExpeditionPhase.SUMMARY -> RouteSummaryContent(
                     route = route,
@@ -211,7 +214,8 @@ fun ActiveExpeditionScreen(
                     points = userProfile.routeScore(route),
                     onSubmitReview = onSubmitReview,
                     onDone = onBack,
-                    strings = strings
+                    strings = strings,
+                    language = language
                 )
             }
             PointsGainChip(
@@ -269,7 +273,8 @@ private fun RouteSummaryContent(
     points: Int,
     onSubmitReview: (routeRating: Int, guideRating: Int, comment: String) -> Unit,
     onDone: () -> Unit,
-    strings: ActiveExpeditionStrings
+    strings: ActiveExpeditionStrings,
+    language: AppLanguage
 ) {
     var routeRating by remember(route.id) { mutableIntStateOf(0) }
     var guideRating by remember(route.id) { mutableIntStateOf(0) }
@@ -283,7 +288,7 @@ private fun RouteSummaryContent(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(route.title, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = InkDeep)
+        Text(route.title.resolve(language, route.sourceLanguage), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = InkDeep)
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = Color.White,
@@ -384,7 +389,9 @@ private fun StopInfoContent(
     stop: RouteStop,
     isCompleted: Boolean,
     onStartTrial: () -> Unit,
-    strings: ActiveExpeditionStrings
+    strings: ActiveExpeditionStrings,
+    language: AppLanguage,
+    sourceLanguage: AppLanguage = AppLanguage.SPANISH
 ) {
     val voice = rememberVoicePreviewer()
     val clipPlayer = rememberAudioClipPlayer()
@@ -397,8 +404,13 @@ private fun StopInfoContent(
         }
     }
 
-    val narrationText = stop.audioNarration?.takeIf { it.isNotBlank() } ?: stop.story
-    val recordedUrl = stop.recordedAudioUrl
+    val title = stop.title.resolve(language, sourceLanguage)
+    val locationName = stop.locationName.resolve(language, sourceLanguage)
+    val story = stop.story.resolve(language, sourceLanguage)
+    val narrationText = stop.audioNarration.resolve(language, sourceLanguage).takeIf { it.isNotBlank() } ?: story
+    val narration = stop.narrationFor(language)
+    val recordedUrl = narration.recordedAudioUrl
+
 
     Column(
         modifier = Modifier
@@ -418,14 +430,14 @@ private fun StopInfoContent(
         }
 
         Text(
-            text = stop.title,
+            text = title,
             color = InkDeep,
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.Bold,
             fontSize = 26.sp
         )
 
-        if (stop.locationName.isNotBlank()) {
+        if (locationName.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.LocationOn,
@@ -434,11 +446,11 @@ private fun StopInfoContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(stop.locationName, color = InkMuted, fontSize = 14.sp)
+                Text(locationName, color = InkMuted, fontSize = 14.sp)
             }
         }
 
-        if (stop.audioMode == StopAudioMode.TTS) {
+        if (narration.mode == StopAudioMode.TTS) {
             NarrationToggleButton(
                 playing = narrating,
                 label = strings.listenStory,
@@ -450,12 +462,12 @@ private fun StopInfoContent(
                     } else {
                         clipPlayer.stop()
                         playingRecording = false
-                        voice.speak(narrationText, stop.narrationVoice)
+                        voice.speak(narrationText, narration.voice)
                         narrating = true
                     }
                 }
             )
-        } else if (stop.audioMode == StopAudioMode.RECORDED && !recordedUrl.isNullOrBlank()) {
+        } else if (narration.mode == StopAudioMode.RECORDED && !recordedUrl.isNullOrBlank()) {
             NarrationToggleButton(
                 playing = playingRecording,
                 label = strings.listenRecording,
@@ -481,7 +493,7 @@ private fun StopInfoContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = stop.story,
+                text = story,
                 color = InkDeep,
                 fontSize = 15.sp,
                 lineHeight = 24.sp,

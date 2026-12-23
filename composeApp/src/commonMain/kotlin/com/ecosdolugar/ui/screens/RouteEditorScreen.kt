@@ -22,6 +22,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import ecosdolugar.composeapp.generated.resources.Res
 import ecosdolugar.composeapp.generated.resources.parada_01
 import ecosdolugar.composeapp.generated.resources.parada_02
@@ -54,6 +57,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,6 +101,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.random.Random
@@ -114,6 +120,7 @@ import com.ecosdolugar.model.Difficulty
 import com.ecosdolugar.model.FieldEnigma
 import com.ecosdolugar.model.GeoPoint
 import com.ecosdolugar.model.GuideAuthor
+import com.ecosdolugar.model.LocalizedText
 import com.ecosdolugar.model.OverviewFeature
 import com.ecosdolugar.model.RouteItem
 import com.ecosdolugar.model.RoutePricing
@@ -156,19 +163,28 @@ fun RouteEditorScreen(
 ) {
     val strings = routeEditorStrings(language)
     val stopStrings = stopEditorStrings(language)
+    // El idioma original de la ruta es fijo; el de edición puede cambiarse con el selector.
+    // Los datos comunes son los mismos en todos los idiomas; las traducciones se guardan por idioma.
+    val sourceLanguage = remember(initialRoute?.id) { initialRoute?.sourceLanguage ?: language }
+    var editingLanguage by remember(initialRoute?.id) { mutableStateOf(sourceLanguage) }
     val routeId = remember(initialRoute?.id) {
         initialRoute?.id ?: "route-${Random.nextLong().toULong().toString(16)}"
     }
     val stops = remember(initialRoute?.id) {
         mutableStateListOf<StopDraft>().apply {
-            initialRoute?.stops.orEmpty().forEach { add(StopDraft.fromRouteStop(it, stopStrings)) }
+            initialRoute?.stops.orEmpty().forEach { add(StopDraft.fromRouteStop(it, stopStrings, sourceLanguage)) }
         }
     }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    var title by remember(initialRoute?.id) { mutableStateOf(initialRoute?.title.orEmpty()) }
+    // Textos de la ruta en todos los idiomas; `title` y `description` son el campo del idioma de edición.
+    var titleTexts by remember(initialRoute?.id) { mutableStateOf(initialRoute?.title ?: LocalizedText.EMPTY) }
+    var descriptionTexts by remember(initialRoute?.id) {
+        mutableStateOf(initialRoute?.description ?: LocalizedText.EMPTY)
+    }
+    var title by remember(initialRoute?.id) { mutableStateOf(titleTexts[sourceLanguage]) }
     var location by remember(initialRoute?.id) { mutableStateOf(initialRoute?.location.orEmpty()) }
-    var description by remember(initialRoute?.id) { mutableStateOf(initialRoute?.description.orEmpty()) }
+    var description by remember(initialRoute?.id) { mutableStateOf(descriptionTexts[sourceLanguage]) }
     var imageUrl by remember(initialRoute?.id) {
         mutableStateOf(initialRoute?.imageUrl ?: RoutesRepository.HERO_FOREST_URL)
     }
@@ -214,9 +230,12 @@ fun RouteEditorScreen(
         if (next.isNotEmpty()) selectedCategories = next
     }
 
+    /** Título en el idioma original: es obligatorio aunque se esté editando otro idioma. */
+    fun titleInSource(): String = titleTexts.withText(editingLanguage, title.trim())[sourceLanguage]
+
     fun continueToStops() {
         validationMessage = when {
-            title.isBlank() || location.isBlank() -> strings.routeNameAndLocationRequired
+            titleInSource().isBlank() || location.isBlank() -> strings.routeNameAndLocationRequired
             selectedCategories.isEmpty() -> strings.routeTypeRequired
             else -> null
         }
@@ -271,30 +290,54 @@ fun RouteEditorScreen(
         }
     }
 
+    fun switchEditingLanguage(next: AppLanguage) {
+        if (next == editingLanguage) return
+        if (editingStopIndex != null) {
+            validationMessage = strings.finishStopBeforeLanguage
+            return
+        }
+        // Lo escrito en el idioma actual pasa a los textos de la ruta y a los borradores antes de cambiar.
+        titleTexts = titleTexts.withText(editingLanguage, title.trim())
+        descriptionTexts = descriptionTexts.withText(editingLanguage, description.trim())
+        val committed = stops.mapIndexed { index, draft ->
+            draft.toRouteStop(index, routeId, stopStrings, editingLanguage)
+        }
+        stops.clear()
+        // Los borradores conservan la parada completa (todos los idiomas) y muestran el texto de [next].
+        stops += committed.map { StopDraft.fromRouteStop(it, stopStrings, next) }
+        editingLanguage = next
+        title = titleTexts[next]
+        description = descriptionTexts[next]
+        validationMessage = null
+    }
+
     fun save(status: String): Boolean {
         if (isSaving) return false
-        if (title.isBlank() || location.isBlank()) {
+        if (titleInSource().isBlank() || location.isBlank()) {
             validationMessage = strings.routeNameAndLocationRequired
+            return false
         }
         if (selectedCategories.isEmpty()) {
             validationMessage = strings.routeTypeRequired
             return false
         }
         val totalMinutes = durationMinutes.toIntOrNull()
-        if (totalMinutes == null || totalMinutes <= 0) {
+        val calculated = calculatedMinutes
+        // La duración puede estar sin calcular mientras se traduce; solo se exige al publicar.
+        if (durationMinutes.isNotBlank() && (totalMinutes == null || totalMinutes <= 0)) {
             validationMessage = strings.invalidDuration
             return false
         }
-        val calculated = calculatedMinutes
-        if (calculated != null && totalMinutes < calculated) {
+        if (totalMinutes != null && calculated != null && totalMinutes < calculated) {
             validationMessage = strings.durationBelowProposed(formatDurationMinutes(calculated))
             return false
         }
-        if (status != "borrador" && calculated == null) {
+        val effectiveMinutes = totalMinutes ?: calculated
+        if (status != "borrador" && effectiveMinutes == null) {
             validationMessage = strings.durationUnavailable
             return false
         }
-        val formattedDuration = formatDurationMinutes(totalMinutes)
+        val formattedDuration = effectiveMinutes?.let(::formatDurationMinutes).orEmpty()
         if (status != "borrador" && stops.isEmpty()) {
             validationMessage = strings.stopRequired
             return false
@@ -314,11 +357,16 @@ fun RouteEditorScreen(
             location = location
         )
         val formattedDistance = formatKilometers(pathDistanceMeters(stops.map { it.latitude to it.longitude }))
-        val routeStops = stops.mapIndexed { index, draft -> draft.toRouteStop(index, routeId, stopStrings) }
+        val routeStops = stops.mapIndexed { index, draft ->
+            draft.toRouteStop(index, routeId, stopStrings, editingLanguage)
+        }
+        val previousSubtitle = initialRoute?.subtitle ?: LocalizedText.EMPTY
+        val titleValue = titleTexts.withText(editingLanguage, title.trim())
+        val descriptionValue = descriptionTexts.withText(editingLanguage, description.trim())
         val route = initialRoute?.copy(
-            title = title.trim(),
-            subtitle = strings.routeSubtitle(location.trim()),
-            description = description.trim(),
+            title = titleValue,
+            subtitle = previousSubtitle.withText(editingLanguage, strings.routeSubtitle(location.trim())),
+            description = descriptionValue,
             location = location.trim(),
             region = location.trim().uppercase(),
             imageUrl = imageUrl.trim(),
@@ -333,9 +381,10 @@ fun RouteEditorScreen(
             isFree = !isPaid
         ) ?: RouteItem(
                 id = routeId,
-                title = title.trim(),
-                subtitle = strings.routeSubtitle(location.trim()),
-                description = description.trim(),
+                title = titleValue,
+                subtitle = LocalizedText.of(editingLanguage, strings.routeSubtitle(location.trim())),
+                description = descriptionValue,
+                sourceLanguage = sourceLanguage,
                 location = location.trim(),
                 region = location.trim().uppercase(),
                 imageUrl = imageUrl.trim(),
@@ -350,8 +399,8 @@ fun RouteEditorScreen(
                 overviewFeatures = listOf(
                     OverviewFeature(
                         iconName = "explore",
-                        title = strings.stopsOverviewTitle(routeStops.size),
-                        description = strings.stopsOverviewDescription,
+                        title = LocalizedText.of(editingLanguage, strings.stopsOverviewTitle(routeStops.size)),
+                        description = LocalizedText.of(editingLanguage, strings.stopsOverviewDescription),
                         accentTag = "primary"
                     )
                 ),
@@ -365,9 +414,9 @@ fun RouteEditorScreen(
         return true
     }
 
-    val hasUnsavedData = title != initialRoute?.title.orEmpty() ||
+    val hasUnsavedData = titleTexts.withText(editingLanguage, title.trim()) != (initialRoute?.title ?: LocalizedText.EMPTY) ||
         location != initialRoute?.location.orEmpty() ||
-        description != initialRoute?.description.orEmpty() ||
+        descriptionTexts.withText(editingLanguage, description.trim()) != (initialRoute?.description ?: LocalizedText.EMPTY) ||
         imageUrl != (initialRoute?.imageUrl ?: RoutesRepository.HERO_FOREST_URL) ||
         durationMinutes != parseDurationMinutes(initialRoute?.duration)?.toString().orEmpty() ||
         selectedCategories != initialCategories(initialRoute) ||
@@ -399,10 +448,19 @@ fun RouteEditorScreen(
                         Icon(Icons.Default.ArrowBack, contentDescription = strings.back, tint = InkDeep)
                     }
                 },
+                actions = {
+                    EditingLanguageMenu(
+                        label = strings.editingLanguageLabel,
+                        selected = editingLanguage,
+                        onSelect = { switchEditingLanguage(it) }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = SurfaceCream,
                     titleContentColor = InkDeep,
-                    navigationIconContentColor = InkDeep
+                    navigationIconContentColor = InkDeep,
+                    actionIconContentColor = InkDeep
                 )
             )
         },
@@ -599,17 +657,23 @@ fun RouteEditorScreen(
                             IconButton(onClick = { editStop(index) }) {
                                 Icon(Icons.Default.Edit, contentDescription = strings.editStop, tint = PineContainer)
                             }
-                            IconButton(onClick = {
-                                val editing = editingStopIndex
-                                if (editing == index) cancelStopEdit()
-                                else if (editing != null && editing > index) editingStopIndex = editing - 1
-                                stops.removeAt(index)
-                            }) {
-                                Icon(Icons.Default.Delete, contentDescription = strings.deleteStop, tint = TerracottaGold)
+                            IconButton(
+                                onClick = {
+                                    val editing = editingStopIndex
+                                    if (editing == index) cancelStopEdit()
+                                    else if (editing != null && editing > index) editingStopIndex = editing - 1
+                                    stops.removeAt(index)
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = strings.deleteStop,
+                                    tint = TerracottaGold
+                                )
                             }
                         }
                     }
-                    if (stops.size < MAX_STOPS || editingStopIndex != null) {
+                    if (editingStopIndex != null || stops.size < MAX_STOPS) {
                         StopEditorForm(
                             form = stopForm,
                             existingCoordinates = stops.mapIndexed { index, stop ->
@@ -990,6 +1054,66 @@ internal fun RouteEditorTextField(
     }
 }
 
+/** Selector compacto de idioma de edición, situado en la cabecera. */
+@Composable
+private fun EditingLanguageMenu(
+    label: String,
+    selected: AppLanguage,
+    onSelect: (AppLanguage) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(PineContainer.copy(alpha = 0.1f))
+                .clickable { expanded = true }
+                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LanguageFlag(selected, size = 20.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                selected.code.uppercase(),
+                color = InkDeep,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = label, tint = InkDeep, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppLanguage.values().forEach { language ->
+                DropdownMenuItem(
+                    leadingIcon = { LanguageFlag(language, size = 20.dp) },
+                    text = {
+                        Text(
+                            language.displayName,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = if (language == selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(language)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Bandera del idioma recortada en círculo. */
+@Composable
+internal fun LanguageFlag(language: AppLanguage, size: Dp) {
+    Image(
+        painter = painterResource(language.flag),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size).clip(CircleShape)
+    )
+}
+
 @Composable
 internal fun SelectableChip(
     text: String,
@@ -1049,6 +1173,7 @@ private fun DifficultyOption(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 "${difficultyEmoji(option)} ${difficultyLabel(option, language)}",
+                color = InkDeep,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp

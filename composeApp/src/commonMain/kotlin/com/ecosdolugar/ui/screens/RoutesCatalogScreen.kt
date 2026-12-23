@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.Image
@@ -61,13 +61,13 @@ fun RoutesCatalogScreen(
 
     val profileCharacter = userProfile.characterId?.let { CharactersRepository.getById(it) }
 
-    val filteredRoutes = remember(searchQuery, selectedCategories, onlySaved, routes, savedRouteIds) {
+    val filteredRoutes = remember(searchQuery, selectedCategories, onlySaved, routes, savedRouteIds, language) {
         routes.filter { route ->
             val matchesCategory = selectedCategories.isEmpty() || route.categories.any { it in selectedCategories }
             val matchesSearch = searchQuery.isBlank() ||
-                route.title.contains(searchQuery, ignoreCase = true) ||
+                route.title.resolve(language, route.sourceLanguage).contains(searchQuery, ignoreCase = true) ||
                 route.location.contains(searchQuery, ignoreCase = true) ||
-                route.description.contains(searchQuery, ignoreCase = true) ||
+                route.description.resolve(language, route.sourceLanguage).contains(searchQuery, ignoreCase = true) ||
                 route.guide.name.contains(searchQuery, ignoreCase = true)
             val matchesSaved = !onlySaved || savedRouteIds.contains(route.id)
             matchesCategory && matchesSearch && matchesSaved
@@ -319,6 +319,7 @@ fun RoutesCatalogScreen(
             }
 
             // Route Cards List
+
             if (filteredRoutes.isEmpty()) {
                 item {
                     Column(
@@ -336,6 +337,7 @@ fun RoutesCatalogScreen(
                         route = route,
                         isSaved = isSaved,
                         strings = strings,
+                        language = language,
                         onClick = { onSelectRoute(route) },
                         onToggleSaved = { onToggleSaved(route.id) }
                     )
@@ -349,15 +351,65 @@ fun RoutesCatalogScreen(
     }
 }
 
+/** Píldora con auriculares (o icono de texto) y las banderas de los idiomas disponibles. */
+@Composable
+fun RouteMediaPill(hasAudio: Boolean, languages: List<AppLanguage>) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = PineDeep.copy(alpha = 0.85f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (hasAudio) Icons.Default.Headphones else Icons.Default.Description,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp)
+            )
+            languages.forEachIndexed { index, routeLanguage ->
+                if (index > 0) {
+                    Text("/", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                LanguageFlag(routeLanguage, size = 16.dp)
+            }
+        }
+    }
+}
+
+/** Tipos de ruta en píldoras (mismo estilo que en el detalle). */
+@Composable
+fun RouteCategoryTags(route: RouteItem, language: AppLanguage) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        route.categories.filter { it != Category.ALL }.forEach { category ->
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = PineDeep.copy(alpha = 0.85f)
+            ) {
+                Text(
+                    text = categoryDisplayName(category, language),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun RouteCard(
     route: RouteItem,
     isSaved: Boolean,
     strings: com.ecosdolugar.localization.RouteCatalogStrings,
+    language: AppLanguage,
     onClick: () -> Unit,
     onToggleSaved: () -> Unit
 ) {
-    val hasAudio = route.stops.any { it.audioMode != StopAudioMode.WRITTEN }
+    val hasAudio = route.stops.any { stop -> stop.narrations.values.any { it.mode != StopAudioMode.WRITTEN } }
 
     Card(
         modifier = Modifier
@@ -391,34 +443,28 @@ fun RouteCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (route.isFeatured) {
-                        Surface(
-                            shape = CircleShape,
-                            color = PineDeep.copy(alpha = 0.9f)
-                        ) {
-                            Text(
-                                text = "${strings.featured} · ${route.stopsCount} " +
-                                    if (route.stopsCount == 1) strings.stopsSingular else strings.stopsPlural,
-                                color = TerracottaFixedDim,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                text = "${route.stopsCount} " +
-                                    if (route.stopsCount == 1) strings.stopsSingular else strings.stopsPlural,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RouteMediaPill(
+                            hasAudio = hasAudio,
+                            languages = AppLanguage.entries.filter { it in route.title.availableLanguages }
+                        )
+                        if (route.isFeatured) {
+                            Surface(
+                                shape = CircleShape,
+                                color = PineDeep.copy(alpha = 0.9f)
+                            ) {
+                                Text(
+                                    text = strings.featured,
+                                    color = TerracottaFixedDim,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    letterSpacing = 1.sp
+                                )
+                            }
                         }
                     }
 
@@ -438,43 +484,30 @@ fun RouteCard(
                     }
                 }
 
-                // Bottom Audio & Price Tag
+                // Bottom: categories (left) and price / free tag (right)
                 Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .align(Alignment.BottomStart)
                         .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    RouteCategoryTags(route = route, language = language)
+
+                    Spacer(Modifier.weight(1f))
+
+                    val isFreeRoute = route.isFree || route.price.equals("Gratis", ignoreCase = true)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = PineDeep.copy(alpha = 0.85f)
+                        color = TerracottaGold.copy(alpha = 0.9f)
                     ) {
-                        Box(
-                            modifier = Modifier.size(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (hasAudio) Icons.Default.Headphones else Icons.Default.Description,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-
-                    if (!route.isFree && !route.price.equals("Gratis", ignoreCase = true)) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = TerracottaGold.copy(alpha = 0.9f)
-                        ) {
-                            Text(
-                                text = route.price,
-                                color = PineDeep,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
+                        Text(
+                            text = if (isFreeRoute) strings.freeLabel else route.price,
+                            color = PineDeep,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -505,7 +538,7 @@ fun RouteCard(
                 }
 
                 Text(
-                    text = route.title,
+                    text = route.title.resolve(language, route.sourceLanguage),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         color = OnSurfaceDark,
                         fontWeight = FontWeight.Bold
@@ -513,7 +546,7 @@ fun RouteCard(
                 )
 
                 Text(
-                    text = route.description,
+                    text = route.description.resolve(language, route.sourceLanguage),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = OnSurfaceVariant
                     ),

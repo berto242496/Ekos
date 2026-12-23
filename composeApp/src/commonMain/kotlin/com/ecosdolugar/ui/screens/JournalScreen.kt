@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -169,6 +169,8 @@ fun JournalScreen(
                         )
                         Box {
                             TextButton(onClick = { languageMenuExpanded = true }) {
+                                LanguageFlag(language, size = 20.dp)
+                                Spacer(Modifier.width(6.dp))
                                 Text(language.displayName, color = WebPine, fontWeight = FontWeight.SemiBold)
                                 Icon(
                                     Icons.Default.ArrowDropDown,
@@ -182,6 +184,7 @@ fun JournalScreen(
                             ) {
                                 AppLanguage.entries.forEach { option ->
                                     DropdownMenuItem(
+                                        leadingIcon = { LanguageFlag(option, size = 20.dp) },
                                         text = { Text(option.displayName) },
                                         onClick = {
                                             onLanguageChange(option)
@@ -205,7 +208,7 @@ fun JournalScreen(
                         item { EmptyJournalMessage(strings.emptySaved) }
                     } else {
                         items(savedRoutes, key = { it.id }) { route ->
-                            JournalRouteCard(route = route, onClick = { onOpenRoute(route.id) }, strings = strings)
+                            JournalRouteCard(route = route, onClick = { onOpenRoute(route.id) }, strings = strings, language = language)
                         }
                     }
                 }
@@ -214,7 +217,7 @@ fun JournalScreen(
                         item { EmptyJournalMessage(strings.emptyCompleted) }
                     } else {
                         items(completedRoutes, key = { it.id }) { route ->
-                            JournalRouteCard(route = route, onClick = { onOpenRoute(route.id) }, strings = strings)
+                            JournalRouteCard(route = route, onClick = { onOpenRoute(route.id) }, strings = strings, language = language)
                         }
                     }
                 }
@@ -479,7 +482,7 @@ private fun JournalTabBar(selected: JournalTab, onSelect: (JournalTab) -> Unit, 
 }
 
 @Composable
-private fun JournalRouteCard(route: RouteItem, onClick: () -> Unit, strings: JournalStrings) {
+private fun JournalRouteCard(route: RouteItem, onClick: () -> Unit, strings: JournalStrings, language: AppLanguage) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -511,7 +514,7 @@ private fun JournalRouteCard(route: RouteItem, onClick: () -> Unit, strings: Jou
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = route.title,
+                    text = route.title.resolve(language, route.sourceLanguage),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif,

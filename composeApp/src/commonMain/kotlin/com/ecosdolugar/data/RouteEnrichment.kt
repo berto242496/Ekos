@@ -1,6 +1,8 @@
 package com.ecosdolugar.data
 
+import com.ecosdolugar.localization.AppLanguage
 import com.ecosdolugar.model.GuideAuthor
+
 import com.ecosdolugar.model.GuideProfileInfo
 import com.ecosdolugar.model.RouteItem
 import com.ecosdolugar.model.RouteReview
@@ -38,8 +40,12 @@ fun enrichGuide(
     )
 }
 
-fun withRouteTitles(reviews: List<RouteReview>, routes: List<RouteItem>): List<RouteReview> {
-    val titles = routes.associate { it.id to it.title }
+fun withRouteTitles(
+    reviews: List<RouteReview>,
+    routes: List<RouteItem>,
+    language: AppLanguage = AppLanguage.SPANISH
+): List<RouteReview> {
+    val titles = routes.associate { it.id to it.title.resolve(language, it.sourceLanguage) }
     return reviews.map { it.copy(routeTitle = titles[it.routeId].orEmpty()) }
 }
 

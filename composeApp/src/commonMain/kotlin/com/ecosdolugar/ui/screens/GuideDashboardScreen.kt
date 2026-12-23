@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -273,7 +273,8 @@ fun GuideDashboardScreen(
                         isSaving = isSaving,
                         onEdit = { onEditRoute(route) },
                         onPublish = { onPublishDraft(route) },
-                        strings = strings
+                        strings = strings,
+                        language = language
                     )
                 }
             }
@@ -664,7 +665,8 @@ private fun GuideRouteCard(
     isSaving: Boolean,
     onEdit: () -> Unit,
     onPublish: () -> Unit,
-    strings: GuideDashboardStrings
+    strings: GuideDashboardStrings,
+    language: AppLanguage
 ) {
     val isDraft = route.status == "borrador"
     val isPending = route.status == "pendiente"
@@ -733,7 +735,7 @@ private fun GuideRouteCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = route.title,
+                    text = route.title.resolve(language, route.sourceLanguage),
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     color = OnSurfaceDark,
@@ -748,7 +750,7 @@ private fun GuideRouteCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = route.description,
+                    text = route.description.resolve(language, route.sourceLanguage),
                     fontSize = 13.sp,
                     color = OnSurfaceVariant,
                     lineHeight = 18.sp,

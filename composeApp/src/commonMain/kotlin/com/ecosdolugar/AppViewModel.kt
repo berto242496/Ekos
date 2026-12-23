@@ -824,7 +824,8 @@ class AppViewModel(
             val visibleRoutes = remoteRoutes.filter { it.guide.id !in blockedIds }
             val reviews = withRouteTitles(
                 orEmptyOnFailure { routeDataSource.loadRouteReviews(token) },
-                visibleRoutes
+                visibleRoutes,
+                language
             ).filter { it.userId !in blockedIds && it.guideId !in blockedIds }
             val profiles = token?.let {
                 orEmptyOnFailure {

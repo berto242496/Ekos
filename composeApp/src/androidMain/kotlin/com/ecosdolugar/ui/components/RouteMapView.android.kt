@@ -164,7 +164,7 @@ actual fun RouteMapView(
         }
     }
 
-    val routeData = remember(routes, completedStopIds) { encodeRoutes(routes, completedStopIds) }
+    val routeData = remember(routes, completedStopIds, language) { encodeRoutes(routes, completedStopIds, language) }
     Box(modifier = modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -381,20 +381,22 @@ private class RouteMapWebView(context: Context) : WebView(context) {
     }
 }
 
-private fun encodeRoutes(routes: List<RouteItem>, completedStopIds: Set<String>): String {
+private fun encodeRoutes(routes: List<RouteItem>, completedStopIds: Set<String>, language: AppLanguage): String {
     val encoded = JSONArray()
     routes.forEach { route ->
         val stops = JSONArray()
         route.stops
             .filter { it.latitude.isFinite() && it.longitude.isFinite() }
             .sortedBy { it.order }
-            .forEach { stop -> stops.put(stop.toJson(completed = stop.id in completedStopIds)) }
+            .forEach { stop ->
+                stops.put(stop.toJson(completed = stop.id in completedStopIds, language, route.sourceLanguage))
+            }
         val path = JSONArray()
         route.path.forEach { point -> path.put(JSONArray(listOf(point.latitude, point.longitude))) }
         encoded.put(
             JSONObject()
                 .put("id", route.id)
-                .put("title", route.title)
+                .put("title", route.title.resolve(language, route.sourceLanguage))
                 .put("stops", stops)
                 .put("path", path)
         )
@@ -402,10 +404,10 @@ private fun encodeRoutes(routes: List<RouteItem>, completedStopIds: Set<String>)
     return encoded.toString()
 }
 
-private fun RouteStop.toJson(completed: Boolean) = JSONObject()
+private fun RouteStop.toJson(completed: Boolean, language: AppLanguage, sourceLanguage: AppLanguage) = JSONObject()
     .put("id", id)
     .put("order", order)
-    .put("title", title)
+    .put("title", title.resolve(language, sourceLanguage))
     .put("lat", latitude)
     .put("lng", longitude)
     .put("completed", completed)

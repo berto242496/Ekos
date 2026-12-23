@@ -1,9 +1,11 @@
 ﻿package com.ecosdolugar.data
 
+import com.ecosdolugar.localization.AppLanguage
 import com.ecosdolugar.model.Category
 import com.ecosdolugar.model.Difficulty
 import com.ecosdolugar.model.GuideAuthor
 import com.ecosdolugar.model.GuideProfileInfo
+import com.ecosdolugar.model.LocalizedText
 import com.ecosdolugar.model.RouteItem
 import com.ecosdolugar.model.RouteReview
 import kotlin.test.Test
@@ -15,9 +17,9 @@ class RouteEnrichmentTest {
 
     private fun route(id: String) = RouteItem(
         id = id,
-        title = "Ruta $id",
-        subtitle = "",
-        description = "",
+        title = LocalizedText.of(AppLanguage.SPANISH, "Ruta $id"),
+        subtitle = LocalizedText.EMPTY,
+        description = LocalizedText.EMPTY,
         location = "",
         region = "",
         imageUrl = "",

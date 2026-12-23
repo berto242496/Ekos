@@ -1,4 +1,4 @@
-package com.ecosdolugar.ui.screens
+﻿package com.ecosdolugar.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +31,7 @@ import com.ecosdolugar.model.GuideAuthor
 import com.ecosdolugar.model.ReportReason
 import com.ecosdolugar.model.RouteItem
 import com.ecosdolugar.model.RoutePricing
+import com.ecosdolugar.model.StopAudioMode
 import com.ecosdolugar.platform.rememberShareText
 import com.ecosdolugar.ui.components.GuideAvatar
 import com.ecosdolugar.ui.components.ReportDialog
@@ -40,8 +41,8 @@ import com.ecosdolugar.ui.theme.*
 // Public web address used to build shareable route links.
 private const val APP_SHARE_BASE_URL = "https://ekosdolugar.com"
 
-private fun routeShareMessage(route: RouteItem): String =
-    "${route.title}\n$APP_SHARE_BASE_URL/?ruta=${route.id}"
+private fun routeShareMessage(route: RouteItem, language: AppLanguage): String =
+    "${route.title.resolve(language, route.sourceLanguage)}\n$APP_SHARE_BASE_URL/?ruta=${route.id}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,7 +239,7 @@ fun RouteDetailScreen(
                                 }
                             }
                             Surface(
-                                onClick = { shareText(routeShareMessage(route)) },
+                                onClick = { shareText(routeShareMessage(route, language)) },
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.4f),
                                 modifier = Modifier.size(40.dp)
@@ -254,7 +255,20 @@ fun RouteDetailScreen(
                             }
                         }
 
+                        // Píldora de audio/idiomas arriba a la izquierda (igual que en el listado)
+                        Box(
+                            modifier = Modifier
+                                .padding(14.dp)
+                                .align(Alignment.TopStart)
+                        ) {
+                            RouteMediaPill(
+                                hasAudio = route.stops.any { stop -> stop.narrations.values.any { it.mode != StopAudioMode.WRITTEN } },
+                                languages = AppLanguage.entries.filter { it in route.title.availableLanguages }
+                            )
+                        }
+
                         // Route type tags (multi-select categories)
+
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -292,13 +306,13 @@ fun RouteDetailScreen(
                         )
                     )
                     Text(
-                        text = route.title,
+                        text = route.title.resolve(language, route.sourceLanguage),
                         style = MaterialTheme.typography.headlineLarge.copy(
                             color = OnSurfaceDark
                         )
                     )
                     Text(
-                        text = route.description,
+                        text = route.description.resolve(language, route.sourceLanguage),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = OnSurfaceVariant,
                             lineHeight = 22.sp
@@ -492,4 +506,3 @@ fun MetricCard(
         }
     }
 }
-

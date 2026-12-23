@@ -56,7 +56,9 @@ fun InteractiveMapScreen(
     onBack: () -> Unit,
     onSelectRoute: (RouteItem) -> Unit,
     onStopReached: ((RouteStop) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Oculta el carrusel inferior para cambiar de ruta (p. ej. al ver una única ruta). */
+    showRouteCarousel: Boolean = true
 ) {
     val strings = interactiveMapStrings(language)
     var activeRouteId by remember(initialRouteId) { mutableStateOf(initialRouteId) }
@@ -243,7 +245,7 @@ fun InteractiveMapScreen(
             }
         }
 
-        if (!expeditionMode) {
+        if (!expeditionMode && showRouteCarousel) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

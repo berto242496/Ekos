@@ -58,6 +58,8 @@ data class AppState(
     val mapRouteToFocus: String? = null,
     val mapReturnScreen: NavigationScreen = NavigationScreen.CATALOG,
     val mapIsExpedition: Boolean = false,
+    /** true cuando el mapa se abre desde el detalle de una ruta y solo debe mostrar esa ruta. */
+    val mapSingleRoute: Boolean = false,
     val activeExpeditionStopId: String? = null,
     val editingRoute: RouteItem? = null,
     val userProfile: UserProfile = UserProfile(),
@@ -137,6 +139,7 @@ class AppViewModel(
             mapRouteToFocus = null,
             mapReturnScreen = NavigationScreen.CATALOG,
             mapIsExpedition = false,
+            mapSingleRoute = false,
             screen = NavigationScreen.MAP
         )
     }
@@ -156,6 +159,7 @@ class AppViewModel(
             mapRouteToFocus = it.selectedRoute?.id,
             mapReturnScreen = NavigationScreen.DETAIL,
             mapIsExpedition = false,
+            mapSingleRoute = true,
             screen = NavigationScreen.MAP
         )
     }
@@ -184,6 +188,7 @@ class AppViewModel(
                 mapRouteToFocus = route.id,
                 mapReturnScreen = NavigationScreen.DETAIL,
                 mapIsExpedition = true,
+                mapSingleRoute = false,
                 screen = NavigationScreen.MAP
             )
         }

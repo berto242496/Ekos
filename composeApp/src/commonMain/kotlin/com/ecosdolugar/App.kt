@@ -104,7 +104,7 @@ fun App(viewModel: AppViewModel) {
         }
 
         val showBottomBar = state.screen == NavigationScreen.CATALOG ||
-            (state.screen == NavigationScreen.MAP && !state.mapIsExpedition) ||
+            (state.screen == NavigationScreen.MAP && !state.mapIsExpedition && !state.mapSingleRoute) ||
             state.screen == NavigationScreen.JOURNAL
 
         Scaffold(
@@ -275,8 +275,12 @@ fun App(viewModel: AppViewModel) {
                             }
                         }
                         NavigationScreen.MAP -> {
-                            val mapRoutes = remember(state.routes) {
-                                state.routes.filter { it.status == "publicada" }
+                            val mapRoutes = remember(state.routes, state.mapSingleRoute, state.mapRouteToFocus) {
+                                if (state.mapSingleRoute) {
+                                    state.routes.filter { it.id == state.mapRouteToFocus }
+                                } else {
+                                    state.routes.filter { it.status == "publicada" }
+                                }
                             }
                             InteractiveMapScreen(
                                 routes = mapRoutes,
@@ -288,7 +292,8 @@ fun App(viewModel: AppViewModel) {
                                 totalScore = state.selectedRoute?.let { userProfile.routeScore(it) } ?: 0,
                                 onBack = viewModel::closeMap,
                                 onSelectRoute = viewModel::openRoute,
-                                onStopReached = viewModel::onStopReached
+                                onStopReached = viewModel::onStopReached,
+                                showRouteCarousel = !state.mapSingleRoute
                             )
                         }
                         NavigationScreen.JOURNAL -> {

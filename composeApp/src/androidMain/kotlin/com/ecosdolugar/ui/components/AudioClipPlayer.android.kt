@@ -80,7 +80,8 @@ private class AndroidAudioClipPlayer(private val context: Context) : AudioClipPl
             }
             player.setOnCompletionListener { stop() }
             player.setOnErrorListener { _, what, extra ->
-                Log.e(TAG, "MediaPlayer remoto error what=$what extra=$extra url=${url.take(80)}")
+                // No se registra la URL: las firmadas llevan un token de acceso.
+                Log.e(TAG, "MediaPlayer remoto error what=$what extra=$extra")
                 stop()
                 true
             }

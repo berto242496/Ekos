@@ -37,6 +37,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -128,7 +134,7 @@ internal fun StopTrialContent(
         if (correct) {
             onSolved(attempts, if (showHint) 1 else 0)
         } else {
-            feedback = strings.notCorrectYet
+            feedback = if (hasHint && !showHint) strings.notCorrectYetWithHint else strings.notCorrectYet
         }
     }
 
@@ -136,6 +142,7 @@ internal fun StopTrialContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -157,19 +164,32 @@ internal fun StopTrialContent(
         if (showHintDialog) {
             AlertDialog(
                 onDismissRequest = { showHintDialog = false },
-                title = { Text(strings.hintDialogTitle, fontWeight = FontWeight.Bold) },
-                text = { Text(strings.hintDialogMessage) },
+                containerColor = SurfaceCream,
+                shape = RoundedCornerShape(18.dp),
+                title = {
+                    Text(
+                        strings.hintDialogTitle,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        color = InkDeep
+                    )
+                },
+                text = { Text(strings.hintDialogMessage, color = InkDeep, fontSize = 15.sp, lineHeight = 22.sp) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        showHint = true
-                        showHintDialog = false
-                    }) {
-                        Text(strings.useHint, color = PineContainer, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            showHint = true
+                            showHintDialog = false
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PineContainer, contentColor = SurfaceCream)
+                    ) {
+                        Text(strings.useHint, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showHintDialog = false }) {
-                        Text(strings.cancel, color = InkMuted)
+                        Text(strings.cancel, color = PineContainer, fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -214,14 +234,28 @@ internal fun StopTrialContent(
                             .resolve(language, sourceLanguage)
                         // Las letras se reordenan en el idioma activo: cada idioma tiene su propia palabra.
                         val letters = remember(stop.id, answer) { scrambleLetters(answer) }
-                        WordTrial(stopId = stop.id, letters = letters, answer = answer, strings = strings, onAnswer = onAnswer)
+                        WordTrial(
+                            stopId = stop.id,
+                            letters = letters,
+                            answer = answer,
+                            strings = strings,
+                            onAnswer = onAnswer,
+                            onEdited = { feedback = null }
+                        )
                     }
                     TrialType.COMPLETAR_FRASE -> {
                         val sentence = (trial?.sentence?.takeIf { it.isNotBlank } ?: stop.enigma.question)
                             .resolve(language, sourceLanguage)
                         val missing = (trial?.missingWord?.takeIf { it.isNotBlank } ?: stop.enigma.answer)
                             .resolve(language, sourceLanguage)
-                        SentenceTrial(stopId = stop.id, sentence = sentence, missingWord = missing, strings = strings, onAnswer = onAnswer)
+                        SentenceTrial(
+                            stopId = stop.id,
+                            sentence = sentence,
+                            missingWord = missing,
+                            strings = strings,
+                            onAnswer = onAnswer,
+                            onEdited = { feedback = null }
+                        )
                     }
                     else -> {
                         val options = trial?.options.orEmpty().map { it.resolve(language, sourceLanguage) }
@@ -238,7 +272,8 @@ internal fun StopTrialContent(
                                 expected = stop.enigma.answer.resolve(language, sourceLanguage),
                                 label = strings.yourAnswer,
                                 strings = strings,
-                                onAnswer = onAnswer
+                                onAnswer = onAnswer,
+                                onEdited = { feedback = null }
                             )
                         }
                     }
@@ -418,15 +453,27 @@ private fun TextAnswerTrial(
     expected: String,
     label: String,
     strings: StopTrialStrings,
-    onAnswer: (Boolean) -> Unit
+    onAnswer: (Boolean) -> Unit,
+    onEdited: () -> Unit
 ) {
     var input by remember(stopId) { mutableStateOf("") }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     OutlinedTextField(
         value = input,
-        onValueChange = { input = it },
+        onValueChange = {
+            input = it
+            onEdited()
+        },
         label = { Text(label) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
+            .onFocusChanged { state ->
+                // Al enfocar, sube la pantalla para que el campo quede por encima del teclado.
+                if (state.isFocused) scope.launch { bringIntoView.bringIntoView() }
+            },
         shape = RoundedCornerShape(12.dp)
     )
     Button(
@@ -446,7 +493,8 @@ private fun SentenceTrial(
     sentence: String,
     missingWord: String,
     strings: StopTrialStrings,
-    onAnswer: (Boolean) -> Unit
+    onAnswer: (Boolean) -> Unit,
+    onEdited: () -> Unit
 ) {
     val index = if (missingWord.isBlank()) -1 else sentence.indexOf(missingWord, ignoreCase = true)
     val text = if (index >= 0) {
@@ -473,7 +521,8 @@ private fun SentenceTrial(
         expected = missingWord,
         label = strings.missingWordLabel,
         strings = strings,
-        onAnswer = onAnswer
+        onAnswer = onAnswer,
+        onEdited = onEdited
     )
 }
 
@@ -484,7 +533,8 @@ private fun WordTrial(
     letters: List<String>,
     answer: String,
     strings: StopTrialStrings,
-    onAnswer: (Boolean) -> Unit
+    onAnswer: (Boolean) -> Unit,
+    onEdited: () -> Unit
 ) {
     var picked by remember(stopId) { mutableStateOf(listOf<Int>()) }
     val built = picked.joinToString("") { letters[it] }
@@ -508,6 +558,7 @@ private fun WordTrial(
             picked.forEachIndexed { slot, letterIndex ->
                 LetterTile(letter = letters[letterIndex], placed = true) {
                     picked = picked.filterIndexed { i, _ -> i != slot }
+                    onEdited()
                 }
             }
         }
@@ -522,6 +573,7 @@ private fun WordTrial(
             val used = index in picked
             LetterTile(letter = letter, used = used) {
                 picked = picked + index
+                onEdited()
             }
         }
     }
@@ -530,7 +582,10 @@ private fun WordTrial(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        TextButton(onClick = { picked = emptyList() }, enabled = picked.isNotEmpty()) {
+        TextButton(onClick = {
+            picked = emptyList()
+            onEdited()
+        }, enabled = picked.isNotEmpty()) {
             Text(strings.clear, color = PineContainer, fontWeight = FontWeight.SemiBold)
         }
         Button(

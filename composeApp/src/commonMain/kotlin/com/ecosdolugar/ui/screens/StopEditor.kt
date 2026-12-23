@@ -256,8 +256,16 @@ internal fun StopDraft.toRouteStop(
     val mapY = (30 + index * 12).coerceAtMost(85).toFloat()
     val existing = source
     if (existing != null) {
-        // Las paradas existentes conservan su prueba original (también tipos no editables aquí).
-        return existing.copy(order = index + 1, mapPositionX = mapX, mapPositionY = mapY)
+        // Las paradas existentes conservan su prueba original (también tipos no editables aquí),
+        // pero la narración del idioma actual sí se actualiza y el resto de idiomas se conserva.
+        return existing.copy(
+            order = index + 1,
+            mapPositionX = mapX,
+            mapPositionY = mapY,
+            narrations = existing.narrations + (
+                language to StopNarration(mode = audioMode, voice = narrationVoice, recordedAudioUrl = recordedAudioUrl)
+            )
+        )
     }
     val previous = base
     val previousTrial = previous?.trial

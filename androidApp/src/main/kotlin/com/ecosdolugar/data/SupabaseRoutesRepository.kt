@@ -63,7 +63,9 @@ class SupabaseRoutesRepository(
         )
         val rows = JSONArray(response)
         val routes = (0 until rows.length()).map { index -> rows.getJSONObject(index).toRoute() }
-        runCatching { signRouteMediaUrls(routes, accessToken) }.getOrDefault(routes)
+        runCatching { signRouteMediaUrls(routes, accessToken) }
+            .onFailure { android.util.Log.e("EkosAudio", "Fallo firmando URLs de rutas", it) }
+            .getOrDefault(routes)
     }
 
     override suspend fun loadRouteReviews(accessToken: String?): List<RouteReview> = withContext(Dispatchers.IO) {

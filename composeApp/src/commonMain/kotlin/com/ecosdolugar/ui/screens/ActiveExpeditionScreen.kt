@@ -57,6 +57,7 @@ import com.ecosdolugar.localization.activeExpeditionStrings
 import com.ecosdolugar.model.RouteItem
 import com.ecosdolugar.model.RouteStop
 import com.ecosdolugar.model.StopAudioMode
+import com.ecosdolugar.model.StopNarration
 import com.ecosdolugar.model.UserProfile
 import com.ecosdolugar.model.routeScore
 import com.ecosdolugar.platform.PlatformBackHandler
@@ -408,7 +409,8 @@ private fun StopInfoContent(
     val locationName = stop.locationName.resolve(language, sourceLanguage)
     val story = stop.story.resolve(language, sourceLanguage)
     val narrationText = stop.audioNarration.resolve(language, sourceLanguage).takeIf { it.isNotBlank() } ?: story
-    val narration = stop.narrationFor(language)
+    // Si no hay narración en el idioma del jugador, se usa la del idioma original (igual que el texto).
+    val narration = stop.narrations[language] ?: stop.narrations[sourceLanguage] ?: StopNarration()
     val recordedUrl = narration.recordedAudioUrl
 
 

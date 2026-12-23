@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.ecosdolugar.localization.AppLanguage
+
 import com.ecosdolugar.localization.difficultyLabel
 import com.ecosdolugar.localization.interactiveMapStrings
 import com.ecosdolugar.model.RouteItem
@@ -138,7 +140,10 @@ fun InteractiveMapScreen(
                     val location = userLocation
                     val isNear = expeditionMode && location != null &&
                         distanceMeters(location.first, location.second, stop.latitude, stop.longitude) <= STOP_REACHED_RADIUS_METERS
-                    if (isNear) onStopReached?.invoke(stop) else if (expeditionMode) selectedStop = stop
+                    when {
+                        isNear -> onStopReached?.invoke(stop)
+                        expeditionMode -> selectedStop = stop
+                    }
                 }
             },
             completedStopIds = solvedStopIds,
@@ -347,8 +352,11 @@ fun InteractiveMapScreen(
                 },
                 text = null,
                 confirmButton = {
-                    TextButton(onClick = { selectedStop = null }) {
-                        Text(strings.close)
+                    TextButton(
+                        onClick = { selectedStop = null },
+                        colors = ButtonDefaults.textButtonColors(contentColor = SurfaceCream)
+                    ) {
+                        Text(strings.close, color = SurfaceCream)
                     }
                 },
                 containerColor = PineContainer,
